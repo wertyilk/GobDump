@@ -40,7 +40,6 @@ namespace satdump
 
         ProjectionHandler::~ProjectionHandler()
         {
-            ProcessingHandler::~ProcessingHandler();
             satdump::db->set_user_json("projection_defaults", getConfig());
         }
 

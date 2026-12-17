@@ -19,6 +19,17 @@ The aim of this is to list all possible satellite processing pipelines as well a
     *   `max_crop_stddev`: If autocropping, the amount of noise to allow at the top/bottom of the image. Lower values = more cropping. Default: 3500. Useful range is about 400 - 10,000
     *   `save_wav`: Saves the wav file. Default: False
 
+## Comtech
+
+*   `comtech_tpc2964_8psk`: Experimental IESS-315 / Comtech TPC 2964 8PSK receiver. It runs `psk_demod` then acquires the `F50B8` unique word across all 8PSK phase and mirror ambiguities, including non-symbol-aligned words. Its `.tpc2964` output is packed 2944-bit coded blocks; product-code decoding and payload extraction are not implemented yet.
+    *   `symbolrate`: Symbol rate in baud. The experimental preset is 2.97143 MBd; the current local 2.97143 MBd Comtech capture has a clean 8PSK constellation but does not carry this TPC 2964 unique-word cadence, so it is a useful non-lock regression case rather than a confirmed decode.
+    *   `rrc_alpha`: RRC roll-off. The experimental preset uses 0.20.
+    *   `pll_bw`: Carrier-loop bandwidth. The supplied preset uses 0.002 for fast 8PSK.
+
+*   `comtech_tpc_7_8`: Comtech TPC 7/8 16K-block decoder for BPSK or QPSK soft symbols. It resolves the `F8DD4258` unique word and iteratively decodes the shortened `(128,120) × (128,120)` product code, writing packed 14,280-bit user frames to `.frm`.
+    *   `constellation`: `bpsk` or `qpsk`; default `qpsk`.
+    *   `iterations`: Chase–Pyndiah row/column iterations, 1–16; default 8.
+
 ## Meteor M
 
 *   `meteor_hrpt`: METEOR HRPT

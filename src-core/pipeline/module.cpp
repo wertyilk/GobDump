@@ -26,6 +26,8 @@
 #include "modules/ccsds/module_ccsds_conv_concat_decoder.h"
 #include "modules/ccsds/module_ccsds_ldpc_decoder.h"
 #include "modules/ccsds/module_ccsds_simple_psk_decoder.h"
+#include "modules/ccsds/module_comtech_tpc_decoder.h"
+#include "modules/ccsds/module_comtech_tpc2964_framer.h"
 #include "modules/ccsds/module_ccsds_turbo_decoder.h"
 
 #include "modules/products/module_products_processor.h"
@@ -112,6 +114,8 @@ namespace satdump
             // CCSDS
             REGISTER_MODULE(ccsds::CCSDSConvConcatDecoderModule);
             REGISTER_MODULE(ccsds::CCSDSSimplePSKDecoderModule);
+            REGISTER_MODULE(comtech::ComtechTPCDecoderModule);
+            REGISTER_MODULE(comtech::ComtechTPC2964FramerModule);
             REGISTER_MODULE(ccsds::CCSDSLDPCDecoderModule);
             REGISTER_MODULE(ccsds::CCSDSTurboDecoderModule);
 

@@ -100,7 +100,6 @@ namespace satdump
 
         ImageHandler::~ImageHandler()
         {
-            ProcessingHandler::~ProcessingHandler();
             if (file_save_thread.joinable())
                 file_save_thread.join();
         }

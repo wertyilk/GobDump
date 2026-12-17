@@ -31,7 +31,7 @@ namespace satdump
         {
         public:
             ProcessingHandler() {}
-            ~ProcessingHandler()
+            virtual ~ProcessingHandler()
             {
                 if (async_thread.joinable())
                     async_thread.join();

@@ -1,0 +1,53 @@
+{
+    "comtech_tpc2964_8psk": {
+        "name": "Comtech 8PSK TPC 2964 (experimental framer)",
+        "live": [1, 2],
+        "frequencies": [],
+        "samplerate": 4500000,
+        "work": {
+            "baseband": {},
+            "soft": {
+                "module": "psk_demod",
+                "parameters": {
+                    "constellation": "8psk",
+                    "symbolrate": 2971430,
+                    "rrc_alpha": 0.20,
+                    "pll_bw": 0.002,
+                    "clock_alpha": 0.0087
+                }
+            },
+            "tpc2964": {
+                "module": "comtech_tpc2964_framer",
+                "parameters": {
+                    "buffer_size": 16384
+                }
+            }
+        }
+    },
+    "comtech_tpc_7_8": {
+        "name": "Comtech TPC 7/8",
+        "live": [1, 2],
+        "frequencies": [],
+        "samplerate": 250000,
+        "work": {
+            "baseband": {},
+            "soft": {
+                "module": "psk_demod",
+                "parameters": {
+                    "constellation": "qpsk",
+                    "symbolrate": 171430,
+                    "rrc_alpha": 0.35,
+                    "pll_bw": 0.005,
+                    "clock_alpha": 0.0087
+                }
+            },
+            "frames": {
+                "module": "comtech_tpc_decoder",
+                "parameters": {
+                    "constellation": "qpsk",
+                    "iterations": 8
+                }
+            }
+        }
+    }
+}

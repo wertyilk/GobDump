@@ -9,7 +9,11 @@ std::atomic<int> streaming_bit_depth = 32;
 
 void sourceStreamThread()
 {
-    uint8_t *buffer_tx = new uint8_t[dsp::STREAM_BUFFER_SIZE * sizeof(complex_t)];
+    // The packet contains a type byte, a 9-byte IQ header, and the encoded samples.
+    // The old allocation only covered the raw complex samples, so 32-bit remote
+    // streaming wrote ten bytes past the allocation on every full-size packet.
+    const size_t buffer_size = 1 + 9 + dsp::STREAM_BUFFER_SIZE * sizeof(complex_t);
+    uint8_t *buffer_tx = new uint8_t[buffer_size];
     float *mag_buffer = new float[dsp::STREAM_BUFFER_SIZE];
     while (1)
     {

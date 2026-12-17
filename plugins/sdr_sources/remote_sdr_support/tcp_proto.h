@@ -21,6 +21,8 @@
 #include <unistd.h>
 #endif
 
+static constexpr size_t REMOTE_MAX_PACKET_SIZE = 16 * 1024 * 1024;
+
 class TCPServer
 {
 private:
@@ -97,7 +99,7 @@ public:
 
         rx_thread = std::thread(&TCPServer::rx_thread_func, this);
 
-        buffer_tx = new uint8_t[3000000];
+        buffer_tx = new uint8_t[REMOTE_MAX_PACKET_SIZE];
     }
 
     ~TCPServer()
@@ -151,7 +153,7 @@ public:
 public:
     void rx_thread_func()
     {
-        uint8_t *buffer = new uint8_t[3000000];
+        uint8_t *buffer = new uint8_t[REMOTE_MAX_PACKET_SIZE];
         struct timeval timeout;
         timeout.tv_sec = 60;
         timeout.tv_usec = 0;
@@ -170,37 +172,30 @@ public:
                     continue;
                 }
 
-                int lpkt_size = sread(buffer, 4);
-                if (lpkt_size <= 0)
+                if (!read_exact(buffer, 4))
                 {
                     closeconn();
                     continue;
                 }
-                if (lpkt_size < 4)
+
+                uint32_t payload_size = (uint32_t(buffer[0]) << 24) |
+                                        (uint32_t(buffer[1]) << 16) |
+                                        (uint32_t(buffer[2]) << 8) |
+                                        uint32_t(buffer[3]);
+                if (payload_size == 0 || payload_size > REMOTE_MAX_PACKET_SIZE - 4)
                 {
-                    logger->error("Client sent a packet that was too small. Closing connection!");
+                    logger->error("Reported packet size too large or empty. Closing connection!");
                     closeconn();
                     continue;
                 }
 
-                int current_pkt_size = lpkt_size;
-                int expected_pkt_size = uint32_t(buffer[0] << 24 | buffer[1] << 16 | buffer[2] << 8 | buffer[3]) + 4;
-                if (expected_pkt_size > 3000000)
+                if (!read_exact(buffer + 4, payload_size))
                 {
-                    logger->error("Reported packet size too large. Closing connection!");
                     closeconn();
                     continue;
                 }
 
-                while (current_pkt_size < expected_pkt_size)
-                {
-                    int ret = sread(buffer + current_pkt_size, expected_pkt_size - current_pkt_size);
-                    if (ret <= 0)
-                        break;
-                    current_pkt_size += ret;
-                }
-
-                callback_func(buffer + 4, expected_pkt_size - 4);
+                callback_func(buffer + 4, static_cast<int>(payload_size));
             }
             else
             {
@@ -211,10 +206,36 @@ public:
     }
 
 private:
+    bool read_exact(uint8_t *buff, size_t len)
+    {
+        size_t received = 0;
+        while (received < len)
+        {
+            int ret = sread(buff + received, static_cast<int>(len - received));
+            if (ret <= 0)
+                return false;
+            received += static_cast<size_t>(ret);
+        }
+        return true;
+    }
+
     int sread(uint8_t *buff, int len)
     {
-        // int ret = read(clientsockfd, buff, len);
         return recv(clientsockfd, (char *)buff, len, 0);
+    }
+
+    int send_all(const uint8_t *buff, size_t len)
+    {
+        size_t sent = 0;
+        while (sent < len)
+        {
+            int ret = send(clientsockfd, (const char *)buff + sent,
+                           static_cast<int>(len - sent), MSG_NOSIGNAL);
+            if (ret <= 0)
+                return ret;
+            sent += static_cast<size_t>(ret);
+        }
+        return static_cast<int>(sent);
     }
 
 public:
@@ -224,13 +245,18 @@ public:
         write_mtx.lock();
         if (clientsockfd != -1)
         {
+            if (len < 0 || static_cast<size_t>(len) > REMOTE_MAX_PACKET_SIZE - 4)
+            {
+                write_mtx.unlock();
+                logger->error("Outgoing remote SDR packet is too large: %d bytes", len);
+                return -1;
+            }
             buffer_tx[0] = (len >> 24) & 0xFF;
             buffer_tx[1] = (len >> 16) & 0xFF;
             buffer_tx[2] = (len >> 8) & 0xFF;
             buffer_tx[3] = len & 0xFF;
             memcpy(&buffer_tx[4], buff, len);
-            // write(clientsockfd, buffer_tx, len + 4);
-            r = send(clientsockfd, (char *)buffer_tx, len + 4, MSG_NOSIGNAL);
+            r = send_all(buffer_tx, static_cast<size_t>(len) + 4);
             // logger->critical("HEADESENTR %d %d", len, buff2.size());
         }
         write_mtx.unlock();
@@ -315,7 +341,7 @@ public:
 
         rx_thread = std::thread(&TCPClient::rx_thread_func, this);
 
-        buffer_tx = new uint8_t[3000000];
+        buffer_tx = new uint8_t[REMOTE_MAX_PACKET_SIZE];
     }
 
     ~TCPClient()
@@ -335,32 +361,28 @@ public:
 public:
     void rx_thread_func()
     {
-        uint8_t *buffer = new uint8_t[3000000];
-        int current_pkt_size_exp = -1;
+        uint8_t *buffer = new uint8_t[REMOTE_MAX_PACKET_SIZE];
         while (thread_should_run)
         {
             if (clientsockfd != -1)
             {
-                int lpkt_size = sread(buffer, 4);
-                if (lpkt_size <= 0)
-                    continue;
+                if (!read_exact(buffer, 4))
+                    break;
 
-                if (current_pkt_size_exp == -1)
+                uint32_t payload_size = (uint32_t(buffer[0]) << 24) |
+                                        (uint32_t(buffer[1]) << 16) |
+                                        (uint32_t(buffer[2]) << 8) |
+                                        uint32_t(buffer[3]);
+                if (payload_size == 0 || payload_size > REMOTE_MAX_PACKET_SIZE - 4)
                 {
-                    current_pkt_size_exp = uint32_t(buffer[0] << 24 | buffer[1] << 16 | buffer[2] << 8 | buffer[3]) + 4;
+                    logger->error("Reported packet size too large or empty. Closing connection!");
+                    break;
                 }
 
-                int current_pkt_size = lpkt_size;
-                int expected_pkt_size = uint32_t(buffer[0] << 24 | buffer[1] << 16 | buffer[2] << 8 | buffer[3]) + 4;
-                while (current_pkt_size < expected_pkt_size)
-                {
-                    int ret = sread(buffer + current_pkt_size, expected_pkt_size - current_pkt_size);
-                    if (ret <= 0)
-                        break;
-                    current_pkt_size += ret;
-                }
+                if (!read_exact(buffer + 4, payload_size))
+                    break;
 
-                callback_func(buffer + 4, expected_pkt_size - 4);
+                callback_func(buffer + 4, static_cast<int>(payload_size));
 
                 if (readOne)
                     break;
@@ -374,23 +396,54 @@ public:
     }
 
 private:
+    bool read_exact(uint8_t *buff, size_t len)
+    {
+        size_t received = 0;
+        while (received < len)
+        {
+            int ret = sread(buff + received, static_cast<int>(len - received));
+            if (ret <= 0)
+                return false;
+            received += static_cast<size_t>(ret);
+        }
+        return true;
+    }
+
     int sread(uint8_t *buff, int len)
     {
-        // return read(clientsockfd, buff, len);
         return recv(clientsockfd, (char *)buff, len, 0);
+    }
+
+    int send_all(const uint8_t *buff, size_t len)
+    {
+        size_t sent = 0;
+        while (sent < len)
+        {
+            int ret = send(clientsockfd, (const char *)buff + sent,
+                           static_cast<int>(len - sent), MSG_NOSIGNAL);
+            if (ret <= 0)
+                return ret;
+            sent += static_cast<size_t>(ret);
+        }
+        return static_cast<int>(sent);
     }
 
 public:
     int swrite(uint8_t *buff, int len)
     {
         write_mtx.lock();
+        if (len < 0 || static_cast<size_t>(len) > REMOTE_MAX_PACKET_SIZE - 4)
+        {
+            write_mtx.unlock();
+            logger->error("Outgoing remote SDR packet is too large: %d bytes", len);
+            return -1;
+        }
         buffer_tx[0] = (len >> 24) & 0xFF;
         buffer_tx[1] = (len >> 16) & 0xFF;
         buffer_tx[2] = (len >> 8) & 0xFF;
         buffer_tx[3] = len & 0xFF;
         memcpy(&buffer_tx[4], buff, len);
-        // write(clientsockfd, buffer_tx, len + 4);
-        int ret = send(clientsockfd, (char *)buffer_tx, len + 4, MSG_NOSIGNAL);
+        int ret = send_all(buffer_tx, static_cast<size_t>(len) + 4);
         //  logger->critical("HEADESENTR %d %d", len, buff2.size());
         write_mtx.unlock();
         return ret;
